@@ -15,7 +15,8 @@ MIN_COVERAGE = 0.5  # below this, too much of the question is missing from the r
 STOP_WORDS = set("""a an the is are was be been do does did i me my you your we our it its this that
 to of in on for from with at by and or if not no can could will would should have has had what which
 when where who how why there they them their any get got please tell about much many long just want
-need know us am happen happens after""".split())
+need know us am happen happens after
+week weeks year years today yesterday ago""".split())  # lengths of time are not topics
 
 
 class Section(BaseModel):

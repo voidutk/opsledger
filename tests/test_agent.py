@@ -52,6 +52,8 @@ def count(con, table):
     ("Do Enterprise customers pay a restocking fee?", "AT-2"),
     ("My item is defective after 40 days, what happens?", "WA-2"),
     ("Is shipping refunded for EU customers?", "RE-1"),
+    ("restocking fee Standard customer return after 3 weeks", "RP-2"),  # the evals found this one
+    ("restocking fee Standard customer return after 3 weeks", "AD-1"),
 ])
 def test_search_finds_the_rule(question, section):
     assert section in [s.id for s, _ in Search().find(question)]

@@ -37,3 +37,7 @@ def test_helper_with_a_made_up_quote_is_stopped(tmp_path):
     turn = handle_message(con, Session(), "how much do I get?", Liar())
     con.close()
     assert turn.reply == BAD_QUOTE and turn.escalated
+
+
+def test_oddly_shaped_made_up_citation_is_caught():
+    assert bad_citations("I don't know [Escalate E-1].", {"RP-2"}) == ["E-1"]  # a real Gemini reply
