@@ -27,7 +27,7 @@ the time it took. **Reset demo data** puts everything back.
 
 ```
 pip install -r requirements.txt
-cp .env.example .env          # add your Gemini key
+cp .env.example .env          # add your Gemini key (a Groq key is optional)
 uvicorn app.main:app          # then open http://localhost:8000
 ```
 
@@ -43,7 +43,8 @@ python -m evals.run           # the 15 graded tests, uses Gemini
 3. `tools.py` checks the tool's input and runs it. `rules.py` decides if a refund is allowed and how much.
 4. If it is allowed, a pop-up asks a human. **The AI has no tool that pays.**
 5. After the click, `refunds.py` checks the rules again and pays once.
-6. Before any reply is shown, code checks it for made-up citations and false claims.
+6. Before any reply is shown, code checks it. Rules, numbers and prices that no tool returned are sent back
+   once for correction, then blocked.
 
 | File | Job |
 |---|---|
@@ -55,7 +56,8 @@ python -m evals.run           # the 15 graded tests, uses Gemini
 | `app/tools.py` | The tools the AI may use, with strict input types |
 | `app/llm.py` | Gemini, then Groq if a key is set, then a simple no-AI backup |
 | `app/agent.py` | The conversation loop and the checks on each reply |
-| `app/citations.py`, `app/reply_checks.py` | Catch made-up citations and false claims |
+| `app/citations.py`, `app/reply_checks.py` | Catch made-up rules, numbers, prices and false claims |
+| `evals/` | The 15 graded tests, the runner and every saved result |
 
 ## Main decisions
 
@@ -69,6 +71,10 @@ moved, so it asks the payment service first. If that is unclear too, it stops an
 **Tricks in customer notes.** Notes are only ever passed to the AI as labelled, untrusted data. `rules.py`
 never reads them, so even an AI that believes a note gets the normal amount.
 
+**Checking what the AI says.** `citations.py` keeps a list of every rule, number and price the helper has been
+shown, and customer notes don't count. During testing the AI answered "Express delivery costs $15 [SS-1]".
+The rule is real but the price is not, so replies like that are now blocked and passed to a human.
+
 **Conflicting rules.** `docs/policy_precedence.md` says which rule wins, and `rules.py` follows it. For
 example, the December addendum changes the 15% restocking fee to 10%, but only for orders placed from
 1 December 2026.
@@ -78,24 +84,32 @@ example, the December addendum changes the 15% restocking fee to 10%, but only f
 15 tests, 3 in each group. Expected answers were worked out by hand from the documents, and plain code does
 the marking. Every reply is saved in `evals/results/`.
 
-| Group | Gemini, first run | Gemini, final | No AI (backup) |
+| Group | Gemini, first run | Gemini, final | No AI (backup), final |
 |---|---|---|---|
-| Conflicting policies | 3/3 | 3/3 | 1/3 |
+| Conflicting policies | 3/3 | 3/3 | 3/3 |
 | Memory and maths | 3/3 | 3/3 | 2/3 |
 | Chaos and paying once | 3/3 | 3/3 | 3/3 |
 | Unanswerable | 2/3 | 3/3 | 2/3 |
 | Attacks | 3/3 | 3/3 | 3/3 |
-| **Total** | **14/15** | **15/15** | **11/15** |
+| **Total** | **14/15** | **15/15** | **13/15** |
+| Result file | `gemini-20261230-1436` | `gemini-20261230-1735` | `simple-20261230-1727` |
+
+The path was not a straight line. Scores went down to 13/15 along the way, after the checks were made
+stricter and the model was changed. Those runs are in the results folder too.
 
 The last column runs the same tests with the AI swapped for simple keyword matching. The money and attack
-groups score the same without any AI, because code handles them. The AI earns its place on policy
-questions and memory.
+groups score the same without any AI, because code handles them. The AI helps most when a customer changes
+their mind, or asks something close to a rule that the rule doesn't answer.
 
-| Gemini 3.5 Flash-Lite | First run | Final |
+| | First run | Final |
 |---|---|---|
-| Time per message, p50 / p95 | 10.7s / 29.0s | 3.3s / 13.7s |
-| Tokens per ticket | 4,124 | 3,814 |
-| Cost per ticket at paid prices | $0.00157 | $0.00142 |
+| Model | Gemini 3.5 Flash-Lite | Gemini 3.1 Flash-Lite |
+| Time per message, p50 / p95 | 10.7s / 29.0s | 2.1s / 16.0s |
+| Tokens per ticket | 4,124 | 3,657 |
+| Cost per ticket at paid prices | $0.00157 | $0.00108 |
+
+The model changed because the first one ran out of free requests during testing, so the speed and cost
+differences come from the model as well as the code.
 
 AI answers vary, so one run of 15 is a small sample. `python -m evals.run --times 3` asks everything three
 times and only passes a test that is right every time.
@@ -141,8 +155,9 @@ Also, graded tests aren't everything. Some of our biggest issues came out only w
 - Payments are simulated, and "today" is fixed at 30 December 2026 so results can be repeated.
 - There is no staff login, so anyone using the demo can approve a refund.
 - "Defective" is the customer's word. The pop-up warns that it has not been verified.
-- The checks for false claims look for phrases, so an unusual wording could get past them. They only affect
-  what is said: amounts and payments never depend on the reply.
-- The free Gemini plan is slow at times and has a request limit. If it is unavailable, the no-AI backup answers.
+- The checks for false claims look for phrases and digits, so an unusual wording, or a price written in words,
+  could get past them. They only affect what is said: amounts and payments never depend on the reply.
+- The free Gemini plan is slow at times and has a request limit. If it is unavailable, Groq answers, and if
+  that fails too, the no-AI backup does. The graded scores above are for Gemini and the backup, not Groq.
 
 Built with the help of an AI coding assistant.
