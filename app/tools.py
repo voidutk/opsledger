@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.citations import Proof
 from app.refunds import escalate
 from app.rules import Decision, Reason, check_refund
 from app.search import Search
@@ -74,8 +75,7 @@ class Session(BaseModel):
     history: list[dict] = []           # only what was said, never raw tool data
     proposal: Proposal | None = None   # waiting for a click
     approved: Proposal | None = None   # last one clicked, so a double click is recognised
-    evidence: set[str] = set()         # policy sections the tools have shown so far
-    numbers: set[float] = set()        # numbers seen in tool results and customer messages
+    proof: Proof = Proof()             # rules and numbers the helper has been shown
 
 
 class ToolResult(BaseModel):

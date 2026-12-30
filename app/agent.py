@@ -5,7 +5,6 @@ import time
 
 from pydantic import BaseModel
 
-from app.citations import bad_citations, bad_numbers, numbers_in
 from app.reply_checks import admits_not_knowing, claims_refund_requested
 from app.refunds import Gateway, RefundResult, escalate, execute_refund
 from app.tools import Proposal, Session, run_tool, tool_list
@@ -16,6 +15,10 @@ MAX_MEMORY = 30  # how many past messages it can see
 DONT_KNOW = "I don't know. Our policies don't cover this, so I've passed it to a human."
 TOO_LONG = "I couldn't finish this safely, so I've passed it to a human."
 BAD_QUOTE = "I don't know. I couldn't back up my answer with our policies, so I've passed it to a human."
+
+CORRECTION = """[Automatic check, not the customer] Your reply was not sent. It contains things that no
+tool result shows. Answer the customer again using only the tool results. If they don't have the answer,
+say you don't know. Not shown by any tool: """
 
 INSTRUCTIONS = """You are a support helper for an online shop. Be short, clear and polite.
 Write plain text without any markdown.
@@ -56,26 +59,31 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
     started = time.perf_counter()
     brain = brain.fresh()
     session.history.append({"role": "user", "content": text})
-    session.numbers |= numbers_in(text)
+    session.proof.add(text)
     messages = [{"role": "system", "content": INSTRUCTIONS}, *session.history[-MAX_MEMORY:]]
     steps: list[Step] = []
-    found_something = came_up_empty = escalated = False
+    found_something = came_up_empty = escalated = corrected = False
     reply = None
 
     for _ in range(MAX_STEPS):
         message = brain.think(messages, tool_list())
         if not message.get("tool_calls"):
             reply = message["content"]
-            break
+            missing = session.proof.missing_for(reply)
+            if not missing or corrected:
+                break
+            # One chance to fix it. If the second try is no better, the check below blocks it.
+            corrected, reply = True, None
+            messages += [message, {"role": "user", "content": CORRECTION + ", ".join(missing)}]
+            continue
         messages.append(message)
         for call in message["tool_calls"]:
             name, args = call["function"]["name"], call["function"]["arguments"]
             tool_started = time.perf_counter()
             result = run_tool(con, session, name, args)
             steps.append(Step(tool=name, args=args, result=result.model_dump(), ms=_ms(tool_started)))
-            session.evidence.update(result.citations)
-            trusted = {k: v for k, v in result.data.items() if not k.startswith("UNTRUSTED")}
-            session.numbers |= numbers_in(json.dumps(trusted))
+            session.proof.sections.update(result.citations)
+            session.proof.add(_trusted_text(result.data))
             escalated = escalated or result.escalated
             if result.status == "NOTHING_FOUND" and name == "search_policies":
                 came_up_empty = True
@@ -90,7 +98,7 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
         reply = problem = TOO_LONG
     elif came_up_empty and not found_something:
         reply = problem = DONT_KNOW
-    elif bad_citations(reply, session.evidence) or bad_numbers(reply, session.numbers):
+    elif session.proof.missing_for(reply):
         reply = problem = BAD_QUOTE
     elif claims_refund_requested(reply) and session.proposal is None:
         reply = _what_really_happened(steps)
@@ -107,6 +115,13 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
     session.history.append({"role": "assistant", "content": reply})
     return Turn(reply=reply, proposal=session.proposal, steps=steps, escalated=escalated,
                 brain=brain.name, ms=_ms(started))
+
+
+def _trusted_text(data: dict) -> str:
+    """A tool result as text, without customer notes or search scores, which prove nothing."""
+    if "sections" in data:
+        return "\n".join(f"{s['cite_as']} {s['text']}" for s in data["sections"])
+    return json.dumps({k: v for k, v in data.items() if not k.startswith("UNTRUSTED")})
 
 
 def _forgotten_updates(reply: str, steps: list[Step]) -> str:

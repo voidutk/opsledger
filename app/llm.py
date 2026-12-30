@@ -16,7 +16,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 class OnlineBrain:
     def __init__(self, name: str, url: str, key: str, model: str, client: httpx.Client | None = None):
         self.name, self.url, self.model = name, url, model
-        self.client = client or httpx.Client(timeout=25)
+        self.client = client or httpx.Client(timeout=15)
         self.headers = {"Authorization": f"Bearer {key}"}
         self.tokens_in = self.tokens_out = 0  # running totals, used to work out cost
 
@@ -141,7 +141,7 @@ def _why(e: Exception) -> str:
 def from_env() -> Brains:
     brains = []
     if key := os.getenv("GEMINI_API_KEY"):
-        brains.append(OnlineBrain("gemini", GEMINI_URL, key, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")))
+        brains.append(OnlineBrain("gemini", GEMINI_URL, key, os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")))
     if key := os.getenv("GROQ_API_KEY"):
         brains.append(OnlineBrain("groq", GROQ_URL, key, os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")))
     return Brains(brains + [SimpleBrain()])

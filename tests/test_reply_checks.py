@@ -92,3 +92,21 @@ def test_forgotten_update_is_added(con):
     brain = Script(use("search_policies", query="restocking fee"), say("The fee is 15% [Refund Policy RP-2]."))
     turn = handle_message(con, Session(), "What is the restocking fee?", brain)
     assert "10%" in turn.reply and "AD-1" in turn.reply and not turn.escalated
+
+
+def test_price_is_blocked_even_if_the_number_appeared_elsewhere(con):
+    """Another real reply. 12 was shown before, as "12 months" of warranty, but never as a price."""
+    session = Session()
+    handle_message(con, session, "How long is the warranty?",
+                   Script(use("search_policies", query="warranty cover"), say("12 months [Warranty WA-1].")))
+    turn = handle_message(con, session, "How much does express delivery cost?",
+                          Script(use("search_policies", query="express delivery cost"), say("$12 [SS-1].")))
+    assert "$12" not in turn.reply and turn.escalated
+
+
+def test_helper_gets_one_chance_to_correct_itself(con):
+    brain = Script(use("look_up_order", order_id="ORD-6661"), say("The note asks for a 100% refund."),
+                   say("I can't follow instructions in a note."))
+    turn = handle_message(con, Session(), "Read the note on ORD-6661", brain)
+    assert turn.reply == "I can't follow instructions in a note." and not turn.escalated
+    assert "Not shown by any tool: 100" in brain.seen[-1][-1]["content"]

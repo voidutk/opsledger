@@ -10,13 +10,15 @@ from pathlib import Path
 from pydantic import BaseModel
 
 DOCS = Path(__file__).parent.parent / "docs"
-MIN_COVERAGE = 0.5  # below this, too much of the question is missing from the rule book
+MIN_SHARED = 2      # a section that shares this many words with the question is worth showing
+MIN_COVERAGE = 0.5  # with fewer shared words, they must make up at least half of the question
 
 STOP_WORDS = set("""a an the is are was be been do does did i me my you your we our it its this that
 to of in on for from with at by and or if not no can could will would should have has had what which
 when where who how why there they them their any get got please tell about much many long just want
 need know us am happen happens after
-week weeks year years today yesterday ago""".split())  # lengths of time are not topics
+week weeks year years today yesterday ago
+still also already even""".split())  # lengths of time are not topics
 
 
 class Section(BaseModel):
@@ -66,18 +68,18 @@ class Search:
         """Best sections with scores. An empty list means: the rule book doesn't cover this."""
         asked = set(words(question))
         total = sum(self._rarity(w) for w in asked)
-        results, best_coverage = [], 0.0
+        results = []
         for section, bag in zip(self.sections, self.bags):
             hits = [w for w in asked if w in bag]
             if not hits:
                 continue
-            best_coverage = max(best_coverage, sum(self._rarity(w) for w in hits) / total)
+            coverage = sum(self._rarity(w) for w in hits) / total
+            if len(hits) < MIN_SHARED and coverage < MIN_COVERAGE:
+                continue
             score = 0.0
             for w in hits:
                 count = bag.count(w)
                 score += self._rarity(w) * count * 2.5 / (
                     count + 1.5 * (0.25 + 0.75 * len(bag) / self.average))
             results.append((section, round(score, 2)))
-        if best_coverage < MIN_COVERAGE:
-            return []
         return sorted(results, key=lambda r: -r[1])[:top]

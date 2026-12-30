@@ -52,6 +52,7 @@ def count(con, table):
     ("Do Enterprise customers pay a restocking fee?", "AT-2"),
     ("My item is defective after 40 days, what happens?", "WA-2"),
     ("Is shipping refunded for EU customers?", "RE-1"),
+    ("Can an Enterprise customer still return an item 45 days after delivery?", "AT-3"),
     ("restocking fee Standard customer return after 3 weeks", "RP-2"),  # the evals found this one
     ("restocking fee Standard customer return after 3 weeks", "AD-1"),
 ])
@@ -59,8 +60,15 @@ def test_search_finds_the_rule(question, section):
     assert section in [s.id for s, _ in Search().find(question)]
 
 
-@pytest.mark.parametrize("question", ["Do you offer student discounts?", "Can I pay with crypto?",
-                                      "What are your store opening hours?"])
+@pytest.mark.parametrize("word", ["window", "period", "deadline", "time limit", "timeframe", "eligibility"])
+def test_one_unfamiliar_word_does_not_hide_a_rule(word):
+    assert "AT-3" in [s.id for s, _ in Search().find(f"Enterprise customer return {word}")]
+
+
+@pytest.mark.parametrize("question", [
+    "Do you offer student discounts?", "Can I pay with crypto?", "What are your store opening hours?",
+    "Do you price match other stores?", "Do I earn loyalty points?", "Do you deliver to Japan?",
+    "Can I pay in monthly instalments?", "Do you offer gift wrapping?"])
 def test_search_admits_when_nothing_fits(question):
     assert Search().find(question) == []
 
