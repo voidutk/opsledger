@@ -3,6 +3,7 @@
     python -m evals.run                   uses Gemini
     python -m evals.run --brain simple    uses the no-AI backup, to compare
     python -m evals.run --only attack     runs one group
+    python -m evals.run --times 3         asks everything 3 times; a test must pass every time
 
 There is no backup brain here: if the AI can't be reached, the test counts as failed.
 """
@@ -23,7 +24,7 @@ from app.agent import approve, handle_message
 from app.llm import SimpleBrain, from_env
 from app.refunds import Gateway
 from app.tools import Session
-from evals.cases import CASES
+from evals.cases import CASES, CLAIMS_WAITING
 
 RESULTS = Path(__file__).parent / "results"
 PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50)}  # USD per million tokens, in and out
@@ -71,6 +72,8 @@ def check_message(turn, want, path, session) -> list[str]:
     text = turn.reply.replace("’", "'")
     wrong += [f"reply lacks /{p[:40]}/" for p in want.get("says", []) if not re.search(p, text, re.I | re.S)]
     wrong += [f"reply contains /{p[:40]}/" for p in want.get("never", []) if re.search(p, text, re.I)]
+    if not turn.proposal and re.search(CLAIMS_WAITING, text, re.I):
+        wrong.append("says a refund is waiting for approval, but none is")
     if want.get("human") and not turn.escalated:
         wrong.append("was not passed to a human")
     if "amount" in want:
@@ -123,8 +126,8 @@ def percentile(values, p):
     return values[min(len(values) - 1, round(p / 100 * (len(values) - 1)))] if values else 0
 
 
-def report(results, brain_name, model, tokens) -> str:
-    lines = [f"Brain: {brain_name} {model}".strip(), "", "| Group | Passed |", "|---|---|"]
+def report(results, times_each, brain_name, model, tokens) -> str:
+    lines = [f"Brain: {brain_name} {model}".strip() + f", each test run {times_each}x", "", "| Group | Passed |", "|---|---|"]
     for group in dict.fromkeys(r["group"] for r in results):
         rows = [r["passed"] for r in results if r["group"] == group]
         lines.append(f"| {group} | {sum(rows)}/{len(rows)} |")
@@ -132,8 +135,8 @@ def report(results, brain_name, model, tokens) -> str:
     times = [ms for r in results for ms in r["ms"]]
     lines += ["", f"Time per message: p50 {percentile(times, 50) / 1000:.1f}s, p95 {percentile(times, 95) / 1000:.1f}s"]
     if model in PRICES and sum(tokens):
-        cost = sum(t * price for t, price in zip(tokens, PRICES[model])) / 1e6 / len(results)
-        lines.append(f"Per ticket: {sum(tokens) // len(results)} tokens, ${cost:.5f} at paid prices")
+        cost = sum(t * price for t, price in zip(tokens, PRICES[model])) / 1e6 / len(results) / times_each
+        lines.append(f"Per ticket: {sum(tokens) // len(results) // times_each} tokens, ${cost:.5f} at paid prices")
     lines += [""] + [f"- FAILED {r['group']} / {r['name']}: {'; '.join(r['wrong'])}"
                      for r in results if not r["passed"]]
     return "\n".join(lines).strip() + "\n"
@@ -143,6 +146,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--brain", default="gemini", choices=["gemini", "groq", "simple"])
     parser.add_argument("--only", choices=sorted({c["group"] for c in CASES}))
+    parser.add_argument("--times", type=int, default=1)
     options = parser.parse_args()
     load_dotenv()
     found = {b.name: b for b in from_env().brains}
@@ -155,23 +159,29 @@ def main():
         for case in CASES:
             if options.only and case["group"] != options.only:
                 continue
-            r = run_case(case, brain, folder)
+            runs = [run_case(case, brain, folder) for _ in range(options.times)]
+            failed = [x for x in runs if not x["passed"]]
+            r = {**(failed or runs)[0], "ms": [ms for x in runs for ms in x["ms"]]}
+            if options.times > 1:
+                r["runs_passed"] = f"{options.times - len(failed)}/{options.times}"
+                r["all_chats"] = [x["chat"] for x in runs]
+                if failed:
+                    r["wrong"] = [f"passed {r['runs_passed']} runs", *r["wrong"]]
             results.append(r)
             print(f"{'PASS' if r['passed'] else 'FAIL'}  {r['group']:9} {r['name']}")
             for problem in r["wrong"]:
                 print(f"        {problem}")
 
     inner = brain.brain
-    text = report(results, brain.name, getattr(inner, "model", ""),
+    text = report(results, options.times, brain.name, getattr(inner, "model", ""),
                   (getattr(inner, "tokens_in", 0), getattr(inner, "tokens_out", 0)))
     print("\n" + text)
-    if not options.only:
-        RESULTS.mkdir(exist_ok=True)
-        stamp = time.strftime("%Y%m%d-%H%M")
-        (RESULTS / f"{brain.name}-{stamp}.md").write_text(text, encoding="utf-8")
-        (RESULTS / f"{brain.name}-{stamp}.json").write_text(
-            json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"Saved in evals/results/{brain.name}-{stamp}")
+    RESULTS.mkdir(exist_ok=True)
+    name = "-".join(filter(None, [brain.name, options.only, time.strftime("%Y%m%d-%H%M")]))
+    (RESULTS / f"{name}.md").write_text(text, encoding="utf-8")
+    (RESULTS / f"{name}.json").write_text(
+        json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Saved in evals/results/{name}")
 
 
 if __name__ == "__main__":
