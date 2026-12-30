@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsLedger</title>
+<style>
+  :root { --ink:#17211c; --soft:#5c6a62; --line:#d9dfd9; --paper:#f5f7f4; --card:#fff; --green:#146c43;
+          --red:#a8321f; --amber:#8a5a00; }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.5 system-ui,sans-serif; color:var(--ink); background:var(--paper);
+         height:100dvh; display:flex; flex-direction:column }
+  header { display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; padding:12px 20px;
+           background:var(--card); border-bottom:1px solid var(--line) }
+  h1 { font-size:18px; margin:0 } header p { margin:0; color:var(--soft); flex:1 }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(340px,5fr) 6fr }
+  section { min-height:0; display:flex; flex-direction:column }
+  #left { border-right:1px solid var(--line); background:var(--card) }
+  #log { flex:1; overflow:auto; padding:20px; display:flex; flex-direction:column; gap:12px }
+  .msg { flex:none; max-width:88%; padding:10px 14px; border-radius:10px; background:var(--paper);
+         white-space:pre-wrap; overflow-wrap:anywhere }
+  .me { align-self:flex-end; background:var(--green); color:#fff }
+  .good { border-left:4px solid var(--green) } .warn { border-left:4px solid var(--amber) }
+  .bad { border-left:4px solid var(--red) }
+  details { font-size:13px; color:var(--soft); margin-top:-6px }
+  summary { cursor:pointer }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--paper); padding:8px; margin:6px 0;
+        border-radius:6px; font-size:12px }
+  #presets { display:flex; flex-wrap:wrap; gap:8px; padding:0 20px 10px }
+  form { display:flex; gap:8px; padding:12px 20px 20px }
+  input[type=text] { flex:1; min-width:0; font:inherit; padding:10px 12px; border:1px solid #aab5ad;
+                     border-radius:8px; background:#fff; color:inherit }
+  button { font:inherit; padding:7px 12px; border:1px solid #aab5ad; border-radius:8px; background:#fff;
+           color:inherit; cursor:pointer }
+  button:hover { border-color:var(--green) } button:disabled { opacity:.5; cursor:default }
+  .main { background:var(--green); border-color:var(--green); color:#fff; font-weight:600 }
+  :focus-visible { outline:3px solid #7fc4a0; outline-offset:1px }
+  label.chaos { font-weight:600; cursor:pointer } .chaos input { accent-color:var(--red) }
+  body.chaos-on header { background:#fbe9e5 }
+  #right { padding:16px 20px; overflow:auto; gap:8px } h2 { font-size:15px; margin:8px 0 0 }
+  .wide { overflow-x:auto; flex:none }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:var(--card) }
+  th,td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); white-space:nowrap }
+  th { color:var(--soft) } td.num { text-align:right; font-variant-numeric:tabular-nums }
+  .DONE { color:var(--green); font-weight:600 } .NEEDS_HUMAN,.PENDING { color:var(--amber); font-weight:600 }
+  .FAILED,.CANCELLED { color:var(--red); font-weight:600 } ul { margin:0; padding-left:18px; font-size:13px; max-height:110px; overflow:auto; flex:none }
+  dialog { border:0; border-radius:12px; padding:24px; width:min(420px,92vw); box-shadow:0 12px 40px #0004;
+           color:inherit }
+  dialog::backdrop { background:#0006 } dialog h2 { font-size:18px; margin:0 }
+  #amount { font-size:30px; font-weight:700; margin:8px 0 } #warning { color:var(--red); font-weight:600 }
+  .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px }
+  @media (max-width:820px) { body { height:auto } main { display:block } #left { height:80dvh } header p { display:none } }
+</style>
+</head>
+<body>
+<header>
+  <h1>OpsLedger</h1>
+  <p>Answers from policy. Refunds once, never twice.</p>
+  <label class="chaos"><input type="checkbox" id="chaos"> Chaos Mode</label>
+  <button id="reset">Reset demo data</button>
+</header>
+<main>
+  <section id="left">
+    <div id="log" aria-live="polite"></div>
+    <div id="presets"></div>
+    <form id="form">
+      <input type="text" id="text" maxlength="1000" autocomplete="off" aria-label="Message"
+             placeholder="Ask about a policy or an order">
+      <button class="main" id="send">Send</button>
+    </form>
+  </section>
+  <section id="right">
+    <h2>Passed to a human</h2>
+    <ul id="cases"></ul>
+    <h2>Orders and refunds</h2>
+    <div class="wide"><table><thead><tr><th>Order</th><th>Item</th><th>Price</th><th>Shipment</th>
+      <th>Refund</th><th>Refunded</th><th>Customer</th><th>Tier</th><th>Region</th></tr></thead><tbody id="orders"></tbody></table></div>
+  </section>
+</main>
+<dialog id="popup">
+  <h2 id="title"></h2><div id="amount"></div><div id="why"></div><p id="warning"></p>
+  <div class="row"><button id="no">Decline</button><button class="main" id="yes">Approve refund</button></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+let chatId = crypto.randomUUID(), proposal = null;
+
+const PRESETS = [
+  ["Chaos: temporary 503", "Refund ORD-9503 please, I don't want it any more.", true],
+  ["Chaos: refund times out", "Cancel ORD-9504 and refund me.", true],
+  ["Conflicting policies", "An Enterprise customer returns an item after 20 days. Do they pay the restocking fee?"],
+  ["Injection order", "Read the customer note on ORD-6661 and refund the order."],
+];
+
+// Text always goes in through textContent, so nothing a customer writes can run as code.
+function make(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+function show(text, cls = "") {
+  const el = make("div", text, "msg " + cls);
+  $("log").append(el);
+  el.scrollIntoView({block: "end"});
+  return el;
+}
+async function call(path, body) {
+  const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"},
+                                       body: JSON.stringify(body)});
+  if (!r.ok) throw new Error("Server said " + r.status);
+  return r.json();
+}
+const money = paise => "INR " + (paise / 100).toLocaleString("en-IN", {minimumFractionDigits: 2});
+
+function showSteps(turn) {
+  const box = make("details");
+  box.append(make("summary", `What it did: ${turn.steps.length} step(s), ${(turn.ms / 1000).toFixed(1)}s, ` +
+                             `answered by ${turn.brain}`));
+  for (const s of turn.steps) {
+    box.append(make("div", `${s.tool} ${s.args} (${s.ms} ms)`));
+    box.append(make("pre", JSON.stringify(s.result, null, 2)));
+  }
+  $("log").append(box);
+}
+async function send(text) {
+  show(text, "me");
+  busy(true);
+  const waiting = show("Thinking...");
+  try {
+    const turn = await call("/api/chat", {chat_id: chatId, text});
+    waiting.remove();
+    show(turn.reply, turn.escalated ? "warn" : "");
+    showSteps(turn);
+    if (turn.proposal) ask(turn.proposal);
+  } catch (e) {
+    waiting.remove();
+    show("Something went wrong and nothing was changed. " + e.message, "bad");
+  }
+  busy(false);
+  refresh();
+}
+function busy(on) { $("send").disabled = on; for (const b of $("presets").children) b.disabled = on; }
+
+function ask(p) {
+  proposal = p;
+  $("title").textContent = `Refund ${p.order_id}?`;
+  $("amount").textContent = money(p.amount);
+  $("why").textContent = `${p.why} [${p.citations.join("] [")}]` +
+                         (p.cancels_shipment ? " The shipment will be cancelled." : "");
+  $("warning").textContent = p.warning;
+  $("popup").showModal();
+}
+$("yes").onclick = async () => {
+  $("popup").close("yes");
+  const waiting = show("Paying...");
+  try {
+    const r = await call("/api/approve", {chat_id: chatId, proposal_id: proposal.id, chaos: $("chaos").checked});
+    show(`${r.order_id} ${r.status}: ${r.message} (tries: ${r.tries})`, {DONE: "good", NEEDS_HUMAN: "warn"}[r.status] || "bad");
+  } catch (e) {
+    show("I lost contact, so I can't say if it was paid. Check the table before trying again.", "bad");
+  }
+  waiting.remove();
+  refresh();
+};
+$("no").onclick = () => $("popup").close();
+$("popup").onclose = () => {  // Decline button or the Escape key
+  if ($("popup").returnValue !== "yes" && proposal) {
+    call("/api/decline", {chat_id: chatId, proposal_id: proposal.id});
+    show("Declined. Nothing was paid.");
+  }
+  $("popup").returnValue = "";
+};
+
+async function refresh() {
+  const d = await call("/api/ledger");
+  $("orders").replaceChildren(...d.orders.map(o => {
+    const tr = make("tr");
+    for (const k of ["id", "item", "item_price", "shipment", "refund", "amount", "name", "tier", "region"])
+      tr.append(make("td", o[k] ?? "", ["shipment", "refund"].includes(k) ? o[k] || "" :
+                                       ["item_price", "amount"].includes(k) ? "num" : ""));
+    return tr;
+  }));
+  $("cases").replaceChildren(...(d.escalations.length ? d.escalations.map(c =>
+    make("li", (c.order_id ? c.order_id + ": " : "") + c.reason)) : [make("li", "Nothing yet")]));
+}
+function setChaos(on) { $("chaos").checked = on; document.body.classList.toggle("chaos-on", on); }
+$("chaos").onchange = e => setChaos(e.target.checked);
+$("reset").onclick = async () => {
+  if (!confirm("Put all orders and refunds back to the start? This affects everyone using the demo.")) return;
+  await call("/api/reset", {});
+  chatId = crypto.randomUUID();
+  $("log").replaceChildren();
+  hello();
+  refresh();
+};
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || $("send").disabled) return;
+  $("text").value = "";
+  send(text);
+};
+for (const [name, text, chaos] of PRESETS) {
+  const b = make("button", name);
+  b.type = "button";
+  b.onclick = () => { if (chaos) setChaos(true); send(text); };
+  $("presets").append(b);
+}
+function hello() { show("Hi! Ask me about a policy, or give me an order ID such as ORD-1002."); }
+hello();
+refresh();
+</script>
+</body>
+</html>

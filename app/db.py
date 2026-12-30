@@ -93,18 +93,20 @@ def days_ago(n: int) -> str:
     return (TODAY - timedelta(days=n)).isoformat()
 
 
-def connect(path: str) -> sqlite3.Connection:
-    con = sqlite3.connect(path, timeout=10, isolation_level=None)  # each statement saves at once
+def connect(path: str, any_thread: bool = False) -> sqlite3.Connection:
+    # isolation_level=None means each statement saves at once
+    con = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=not any_thread)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     return con
 
 
 def reset(path: str) -> None:
-    """Delete the database and rebuild it with the starting data."""
-    if os.path.exists(path):
-        os.remove(path)
-    con = connect(path)
+    """Rebuild the database with the starting data. Built on the side, then swapped in."""
+    side = path + ".new"
+    if os.path.exists(side):
+        os.remove(side)
+    con = connect(side)
     con.executescript(SCHEMA)
     con.executemany("INSERT INTO accounts VALUES (?,?,?,?,?)", ACCOUNTS)
     for oid, acc, item, price, ship, ordered, delivered, status, final, note in ORDERS:
@@ -117,3 +119,4 @@ def reset(path: str) -> None:
         con.execute("INSERT INTO refunds VALUES (?,?,?,'DONE',?)", (oid, key, amount, days_ago(ago)))
         con.execute("INSERT INTO gateway_payments VALUES (?,?)", (key, amount))
     con.close()
+    os.replace(side, path)

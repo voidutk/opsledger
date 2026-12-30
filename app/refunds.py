@@ -104,11 +104,11 @@ def execute_refund(con: sqlite3.Connection, order_id: str, reason: Reason, appro
         # We know no money moved, so undo the cancelled shipment.
         con.execute("UPDATE shipments SET status=? WHERE order_id=?", (shipment["status"], order_id))
         _set(con, order_id, "FAILED")
-        _escalate(con, order_id, "Payment service is down. No money moved. Shipment restored.")
+        escalate(con, order_id, "Payment service is down. No money moved. Shipment restored.")
         return result("FAILED", "The payment service is down. No money moved, and a human was told.")
     # UNKNOWN: money may have moved, so undoing the shipment could give away the goods.
     _set(con, order_id, "NEEDS_HUMAN")
-    _escalate(con, order_id, "Payment timed out and could not be confirmed. Check before retrying.")
+    escalate(con, order_id, "Payment timed out and could not be confirmed. Check before retrying.")
     return result("NEEDS_HUMAN", "The payment timed out and I can't confirm it. "
                   "I have not tried again blindly, and a human was told.")
 
@@ -136,7 +136,7 @@ def flag_stuck_refunds(con: sqlite3.Connection) -> int:
     stuck = con.execute("SELECT order_id FROM refunds WHERE status='PENDING'").fetchall()
     for row in stuck:
         _set(con, row["order_id"], "NEEDS_HUMAN")
-        _escalate(con, row["order_id"], "The app stopped during this refund. Check before retrying.")
+        escalate(con, row["order_id"], "The app stopped during this refund. Check before retrying.")
     return len(stuck)
 
 
@@ -144,5 +144,5 @@ def _set(con, order_id, status):
     con.execute("UPDATE refunds SET status=? WHERE order_id=?", (status, order_id))
 
 
-def _escalate(con, order_id, reason):
+def escalate(con, order_id, reason):
     con.execute("INSERT INTO escalations (order_id, reason) VALUES (?,?)", (order_id, reason))
