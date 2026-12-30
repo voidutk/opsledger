@@ -152,7 +152,9 @@ def _request_refund(con, session, args) -> ToolResult:
         data["next"] = "Waiting for a human to click Approve. Nothing has been paid yet."
     elif d.outcome == "ESCALATE":
         escalate(con, d.order_id, d.why)
-        data["next"] = "Passed to a human specialist."
+        data["next"] = "Passed to a human specialist. Nothing is waiting for approval."
+    else:
+        data["next"] = "Refused. Nothing was submitted and nothing is waiting for approval."
     return ToolResult(status="OK", data=data, citations=d.citations,
                       escalated=d.outcome == "ESCALATE")
 

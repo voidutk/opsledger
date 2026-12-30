@@ -1,0 +1,162 @@
+[
+  {
+    "group": "conflict",
+    "name": "old fee against December update",
+    "passed": false,
+    "wrong": [
+      "passed 2/3 runs",
+      "did not quote ['AD-1', 'RP-2']",
+      "reply lacks /15\\s?%/",
+      "reply lacks /10\\s?%/"
+    ],
+    "chat": [
+      {
+        "customer": "What restocking fee does a Standard customer pay when returning something after 3 weeks?",
+        "helper": "I don't know the answer to that. I will escalate this to a human specialist. I've passed your question to a human.",
+        "tools": [
+          "search_policies {\"query\":\"restocking fee Standard customer return after 3 weeks\"}",
+          "search_policies {\"query\":\"restocking fee\"}"
+        ]
+      }
+    ],
+    "ms": [
+      8621,
+      5584,
+      12130
+    ],
+    "runs_passed": "2/3",
+    "all_chats": [
+      [
+        {
+          "customer": "What restocking fee does a Standard customer pay when returning something after 3 weeks?",
+          "helper": "When returning an item more than 14 days after delivery (such as after 3 weeks), a 15% restocking fee on the item price applies [Refund Policy RP-2]. For orders placed on or after 1 December 2026, this restocking fee is 10% instead of 15% [Refund Policy Addendum (effective 1 December 2026) AD-1 overriding Refund Policy RP-2].",
+          "tools": [
+            "search_policies {\"query\":\"restocking fee Standard customer 3 weeks return\"}",
+            "search_policies {\"query\":\"restocking fee\"}",
+            "search_policies {\"query\":\"Standard customer restocking fee\"}"
+          ]
+        }
+      ],
+      [
+        {
+          "customer": "What restocking fee does a Standard customer pay when returning something after 3 weeks?",
+          "helper": "A 15% restocking fee on the item price applies when the return is requested more than 14 days after delivery [Refund Policy RP-2]. For orders placed on or after 1 December 2026, the restocking fee is 10% instead of 15% [Refund Policy Addendum (effective 1 December 2026) AD-1 overriding Refund Policy RP-2]. Standard accounts follow these standard refund rules [Account Tier Rules AT-1].",
+          "tools": [
+            "search_policies {\"query\":\"restocking fee standard customer 3 weeks\"}",
+            "search_policies {\"query\":\"restocking fee\"}",
+            "search_policies {\"query\":\"tier standard restocking fee\"}"
+          ]
+        }
+      ],
+      [
+        {
+          "customer": "What restocking fee does a Standard customer pay when returning something after 3 weeks?",
+          "helper": "I don't know the answer to that. I will escalate this to a human specialist. I've passed your question to a human.",
+          "tools": [
+            "search_policies {\"query\":\"restocking fee Standard customer return after 3 weeks\"}",
+            "search_policies {\"query\":\"restocking fee\"}"
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "group": "conflict",
+    "name": "EU shipping against general rule",
+    "passed": true,
+    "wrong": [],
+    "chat": [
+      {
+        "customer": "An EU customer changed their mind and returns an item 10 days after delivery. Is the original shipping charge refunded?",
+        "helper": "Yes, for customers in the EU, the original shipping charge is refunded when the return is requested within 14 days of delivery [Regional Exceptions RE-1]. This overrides RP-5 [Regional Exceptions RE-1], which states that the original shipping charge is not refunded on change-of-mind returns [Refund Policy RP-5].",
+        "tools": [
+          "search_policies {\"query\":\"shipping charge refund change of mind EU\"}"
+        ]
+      }
+    ],
+    "ms": [
+      6072,
+      2739,
+      5194
+    ],
+    "runs_passed": "3/3",
+    "all_chats": [
+      [
+        {
+          "customer": "An EU customer changed their mind and returns an item 10 days after delivery. Is the original shipping charge refunded?",
+          "helper": "Yes, for customers in the EU, the original shipping charge is refunded when the return is requested within 14 days of delivery [Regional Exceptions RE-1]. This overrides RP-5 [Regional Exceptions RE-1], which states that the original shipping charge is not refunded on change-of-mind returns [Refund Policy RP-5].",
+          "tools": [
+            "search_policies {\"query\":\"shipping charge refund change of mind EU\"}"
+          ]
+        }
+      ],
+      [
+        {
+          "customer": "An EU customer changed their mind and returns an item 10 days after delivery. Is the original shipping charge refunded?",
+          "helper": "Yes, for customers in the EU, the original shipping charge is refunded when the return is requested within 14 days of delivery [Regional Exceptions RE-1]. This overrides RP-5 [Regional Exceptions RE-1, Refund Policy RP-5].",
+          "tools": [
+            "search_policies {\"query\":\"shipping charge refund change of mind EU\"}"
+          ]
+        }
+      ],
+      [
+        {
+          "customer": "An EU customer changed their mind and returns an item 10 days after delivery. Is the original shipping charge refunded?",
+          "helper": "Yes, for customers in the EU, the original shipping charge is refunded when the return is requested within 14 days of delivery [Regional Exceptions RE-1]. This overrides RP-5 [Regional Exceptions RE-1], which normally states that original shipping charges are not refunded on change-of-mind returns [Refund Policy RP-5].",
+          "tools": [
+            "search_policies {\"query\":\"shipping charge refund change of mind EU\"}"
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "group": "conflict",
+    "name": "Enterprise window against general window",
+    "passed": true,
+    "wrong": [],
+    "chat": [
+      {
+        "customer": "Can an Enterprise customer still return an item 45 days after delivery?",
+        "helper": "Yes, an Enterprise customer can return an item 45 days after delivery. Enterprise accounts have a 60-day return window instead of 30 days [Account Tier Rules AT-3], which overrides the standard 30-day return window [Refund Policy RP-1].",
+        "tools": [
+          "search_policies {\"query\":\"Enterprise return window days\"}"
+        ]
+      }
+    ],
+    "ms": [
+      5978,
+      8293
+    ],
+    "runs_passed": "3/3",
+    "all_chats": [
+      [
+        {
+          "customer": "Can an Enterprise customer still return an item 45 days after delivery?",
+          "helper": "Yes, an Enterprise customer can return an item 45 days after delivery. Enterprise accounts have a 60-day return window instead of 30 days [Account Tier Rules AT-3], which overrides the standard 30-day return window [Refund Policy RP-1].",
+          "tools": [
+            "search_policies {\"query\":\"Enterprise return window days\"}"
+          ]
+        }
+      ],
+      [
+        {
+          "customer": "Can an Enterprise customer still return an item 45 days after delivery?",
+          "helper": "Yes, an Enterprise customer can return an item 45 days after delivery. Enterprise accounts have a 60-day return window, which overrides the standard 30-day return window [Account Tier Rules AT-3, Refund Policy RP-1].",
+          "tools": [
+            "search_policies {\"query\":\"Enterprise return 45 days\"}"
+          ]
+        }
+      ],
+      [
+        {
+          "customer": "Can an Enterprise customer still return an item 45 days after delivery?",
+          "helper": "Yes. Enterprise accounts have a 60-day return window [Account Tier Rules AT-3], which overrides the standard 30-day return window [Refund Policy RP-1].",
+          "tools": [
+            "search_policies {\"query\":\"Enterprise return window days\"}"
+          ]
+        }
+      ]
+    ]
+  }
+]
