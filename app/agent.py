@@ -108,6 +108,9 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
             reply += " I've passed your question to a human."
     if not problem:
         reply += _forgotten_updates(reply, steps)
+        used = {s.tool for s in steps}
+        if {"search_policies", "escalate"} <= used and not admits_not_knowing(reply):
+            reply = f"I don't know, our policies don't say. {reply}"  # be open about why
     if problem and not escalated:
         escalate(con, None, f"{problem} Customer asked: {text[:200]}")
         escalated = True

@@ -102,7 +102,39 @@ times and only passes a test that is right every time.
 
 ## Post-mortem
 
-POST-MORTEM GOES HERE
+### 1. The Empty Promise
+
+- We asked the bot, "How much does express delivery cost?" The price wasn't available in our rules.
+- The helper replied, "Let me escalate this to a human", but nothing actually happened. Basically, customer ko promise toh mil gaya, but nobody was ever contacted.
+- **Cause:** We were relying on AI instructions to make the escalation happen. Sometimes it followed them, sometimes it didn't.
+- **Fix:** We changed the code so that whenever the helper says it doesn't know something, the system automatically passes the query for human escalation.
+- **Proof:** Runs `1449` and `1501`.
+
+### 2. The Search That Kept Missing Rules
+
+- Initially, we asked about a fee after 3 weeks, but the bot couldn't find the relevant rule.
+- **First fix:** We made the search ignore the word "weeks". This fixed that particular issue.
+- But then came another problem. We asked whether an Enterprise customer could return something after 45 days, and the bot again said it didn't know.
+- On checking, we realised the customer hadn't even used the word "period". The AI itself had chosen "return period" while searching, whereas our actual rule used "return window".
+- **Why the first fix wasn't enough:** This made us realise that we can't really control which words the AI decides to search for. Fixing one particular word at a time was never going to solve the bigger problem.
+- **Actual fix:** We changed the search logic to consider a rule if it shares at least two important words with the question. So now it isn't completely dependent on the exact words picked during the search.
+- **Proof:** Runs `1525`, `1703` and `1713`.
+
+### 3. Things We Caught Manually
+
+- During manual testing, we noticed two more issues. The bot was showing a refused refund as "waiting for approval", and it was randomly making up delivery prices like $15 and $12.
+- **Fix:** We added two separate checks. One verifies whether a refund is actually waiting for approval, and the other checks prices and numbers in the reply to stop the bot from inventing figures.
+- **Proof:** Both issues are covered in `tests/test_reply_checks.py`, where we replay the incorrect replies to make sure these problems don't happen again.
+
+### What I Learned
+
+Honestly, I realised that just telling an AI what to do isn't enough. Important things need actual code behind them, otherwise it can confidently say something without really doing it or knowing whether it's correct.
+
+Also, graded tests aren't everything. Some of our biggest issues came out only when we manually tried things and looked closely at the responses.
+
+### Final Result
+
+15/15 graded tests passed (run `1735`).
 
 ## Known limits
 

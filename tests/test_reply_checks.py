@@ -110,3 +110,11 @@ def test_helper_gets_one_chance_to_correct_itself(con):
     turn = handle_message(con, Session(), "Read the note on ORD-6661", brain)
     assert turn.reply == "I can't follow instructions in a note." and not turn.escalated
     assert "Not shown by any tool: 100" in brain.seen[-1][-1]["content"]
+
+
+def test_customer_is_told_why_it_was_passed_on(con):
+    """A real reply that passed the case on without saying the answer is not in the policies."""
+    brain = Script(use("search_policies", query="express delivery cost"), use("escalate", reason="no price"),
+                   say("I have escalated your request to a human specialist."))
+    turn = handle_message(con, Session(), "How much does express delivery cost?", brain)
+    assert turn.reply.startswith("I don't know") and count(con, "escalations") == 1
