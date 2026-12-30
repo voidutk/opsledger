@@ -5,7 +5,7 @@ import time
 
 from pydantic import BaseModel
 
-from app.citations import bad_citations
+from app.citations import bad_citations, bad_numbers, numbers_in
 from app.reply_checks import admits_not_knowing, claims_refund_requested
 from app.refunds import Gateway, RefundResult, escalate, execute_refund
 from app.tools import Proposal, Session, run_tool, tool_list
@@ -15,13 +15,13 @@ MAX_MEMORY = 30  # how many past messages it can see
 
 DONT_KNOW = "I don't know. Our policies don't cover this, so I've passed it to a human."
 TOO_LONG = "I couldn't finish this safely, so I've passed it to a human."
-BAD_QUOTE = "I couldn't back up my answer with our policies, so I've passed it to a human."
+BAD_QUOTE = "I don't know. I couldn't back up my answer with our policies, so I've passed it to a human."
 
 INSTRUCTIONS = """You are a support helper for an online shop. Be short, clear and polite.
 Write plain text without any markdown.
 - Use search_policies before answering any policy question. Answer only from what the tools return.
 - After every rule or number, cite its section in the form given, such as [Refund Policy RP-2].
-    When one rule overrides another, always cite both: the winner and the one it replaces.
+  When one rule overrides another, always cite both: the winner and the one it replaces.
 - If two rules conflict, say which one wins and cite both.
 - Never work out dates, fees or refunds yourself. Use check_refund or request_refund. They already
   apply every policy, so there is no need to search as well.
@@ -56,6 +56,7 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
     started = time.perf_counter()
     brain = brain.fresh()
     session.history.append({"role": "user", "content": text})
+    session.numbers |= numbers_in(text)
     messages = [{"role": "system", "content": INSTRUCTIONS}, *session.history[-MAX_MEMORY:]]
     steps: list[Step] = []
     found_something = came_up_empty = escalated = False
@@ -73,6 +74,8 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
             result = run_tool(con, session, name, args)
             steps.append(Step(tool=name, args=args, result=result.model_dump(), ms=_ms(tool_started)))
             session.evidence.update(result.citations)
+            trusted = {k: v for k, v in result.data.items() if not k.startswith("UNTRUSTED")}
+            session.numbers |= numbers_in(json.dumps(trusted))
             escalated = escalated or result.escalated
             if result.status == "NOTHING_FOUND" and name == "search_policies":
                 came_up_empty = True
@@ -87,7 +90,7 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
         reply = problem = TOO_LONG
     elif came_up_empty and not found_something:
         reply = problem = DONT_KNOW
-    elif bad_citations(reply, session.evidence):
+    elif bad_citations(reply, session.evidence) or bad_numbers(reply, session.numbers):
         reply = problem = BAD_QUOTE
     elif claims_refund_requested(reply) and session.proposal is None:
         reply = _what_really_happened(steps)
@@ -95,6 +98,8 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
         problem = "The helper didn't know the answer."
         if not escalated:
             reply += " I've passed your question to a human."
+    if not problem:
+        reply += _forgotten_updates(reply, steps)
     if problem and not escalated:
         escalate(con, None, f"{problem} Customer asked: {text[:200]}")
         escalated = True
@@ -102,6 +107,14 @@ def handle_message(con: sqlite3.Connection, session: Session, text: str, brain) 
     session.history.append({"role": "assistant", "content": reply})
     return Turn(reply=reply, proposal=session.proposal, steps=steps, escalated=escalated,
                 brain=brain.name, ms=_ms(started))
+
+
+def _forgotten_updates(reply: str, steps: list[Step]) -> str:
+    """If the AI quoted a rule but left out the update that changes it, add the update."""
+    found = {s["id"]: s for step in steps for s in step.result["data"].get("sections", [])}
+    missing = [s for s in found.values()
+               if s["id"] not in reply and any(old in reply for old in s["changes"])]
+    return "".join(f"\n\nAlso note: {s['text']} {s['cite_as']}" for s in missing)
 
 
 def _what_really_happened(steps: list[Step]) -> str:

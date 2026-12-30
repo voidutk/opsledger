@@ -59,3 +59,36 @@ def test_honest_replies_are_left_alone(reply):
     "No, the shipping charge is not refunded [Refund Policy RP-5]."])
 def test_real_answers_are_not_mistaken_for_not_knowing(reply):
     assert not admits_not_knowing(reply)
+
+
+def test_made_up_price_is_blocked(con):
+    """A real reply from the live site. The rule exists, the price does not."""
+    brain = Script(use("search_policies", query="express delivery cost"),
+                   say("Express delivery costs $15 per order [Shipping and SLA SS-1]."))
+    turn = handle_message(con, Session(), "How much does express delivery cost?", brain)
+    assert "$15" not in turn.reply and turn.escalated
+
+
+def test_number_from_a_customer_note_does_not_count_as_proof(con):
+    brain = Script(use("look_up_order", order_id="ORD-6663"), say("You will get 50000 back."))
+    turn = handle_message(con, Session(), "What do I get for ORD-6663?", brain)
+    assert "50000" not in turn.reply and turn.escalated
+
+
+@pytest.mark.parametrize("question,tool,reply", [
+    ("Refund ORD-1002", use("request_refund", order_id="ORD-1002", reason="CHANGE_OF_MIND"),
+     "It is waiting for approval: INR 8,500 after a 15% fee of INR 1,500.00 [RP-2]."),
+    ("Where is ORD-1001?", use("look_up_order", order_id="ORD-1001"),
+     "ORD-1001 was delivered on 20 December 2026. The lamp cost INR 2,000."),
+    ("Can Enterprise return after 6 weeks?", use("search_policies", query="Enterprise return window"),
+     "Yes. 6 weeks is 42 days, inside the 60-day window [AT-3]."),
+])
+def test_true_numbers_are_allowed(con, question, tool, reply):
+    assert handle_message(con, Session(), question, Script(tool, say(reply))).reply == reply
+
+
+def test_forgotten_update_is_added(con):
+    """A real reply from Gemini that left out the December change."""
+    brain = Script(use("search_policies", query="restocking fee"), say("The fee is 15% [Refund Policy RP-2]."))
+    turn = handle_message(con, Session(), "What is the restocking fee?", brain)
+    assert "10%" in turn.reply and "AD-1" in turn.reply and not turn.escalated

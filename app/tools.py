@@ -75,6 +75,7 @@ class Session(BaseModel):
     proposal: Proposal | None = None   # waiting for a click
     approved: Proposal | None = None   # last one clicked, so a double click is recognised
     evidence: set[str] = set()         # policy sections the tools have shown so far
+    numbers: set[float] = set()        # numbers seen in tool results and customer messages
 
 
 class ToolResult(BaseModel):
@@ -104,7 +105,8 @@ def _search_policies(con, session, args) -> ToolResult:
     if not found:
         return ToolResult(status="NOTHING_FOUND", data={"note": "The policies do not cover this."})
     return ToolResult(status="OK", citations=[s.id for s, _ in found], data={"sections": [
-        {"cite_as": f"[{s.doc} {s.id}]", "title": s.title, "text": s.text, "score": score}
+        {"id": s.id, "cite_as": f"[{s.doc} {s.id}]", "title": s.title, "text": s.text,
+         "changes": s.changes, "score": score}
         for s, score in found]})
 
 

@@ -27,7 +27,7 @@ from app.tools import Session
 from evals.cases import CASES, CLAIMS_WAITING
 
 RESULTS = Path(__file__).parent / "results"
-PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50)}  # USD per million tokens, in and out
+PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.1-flash-lite": (0.25, 1.50)}  # USD per million tokens, in and out
 
 
 class Patient:
@@ -45,6 +45,8 @@ class Patient:
                 return self.brain.think(messages, tools)
             except httpx.HTTPError as e:
                 code = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else 0
+                if wait is None and code == 429:
+                    raise SystemExit("\nStopped: the free request limit is used up. No score was saved.")
                 if wait is None or code not in (0, 429, 500, 503):
                     raise
                 print(f"      AI busy ({code or 'no reply'}), waiting {wait}s")

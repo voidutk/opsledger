@@ -24,6 +24,7 @@ class Section(BaseModel):
     doc: str     # such as "Refund Policy"
     title: str
     text: str
+    changes: list[str] = []  # sections this one overrides, such as AD-1 changing RP-2
 
 
 def words(text: str) -> list[str]:
@@ -46,7 +47,8 @@ def load_sections() -> list[Section]:
         text = path.read_text(encoding="utf-8")
         doc = re.search(r"^# (.+)$", text, re.M).group(1)
         for sid, title, body in re.findall(r"^## ([A-Z]{2}-\d) (.+)\n((?:(?!## ).+\n?)*)", text, re.M):
-            sections.append(Section(id=sid, doc=doc, title=title, text=body.strip()))
+            changes = [other for other in re.findall(r"\b[A-Z]{2}-\d\b", body) if other != sid]
+            sections.append(Section(id=sid, doc=doc, title=title, text=body.strip(), changes=changes))
     return sections
 
 
